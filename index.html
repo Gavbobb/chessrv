@@ -533,12 +533,27 @@
       background: rgba(250, 204, 21, 0.34);
       pointer-events: none;
     }
+    .sq.premove-sq::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(235, 97, 80, 0.56);
+      pointer-events: none;
+    }
     .sq.selected::after {
       content: "";
       position: absolute;
       inset: 0;
       background: rgba(59, 130, 246, 0.42);
       pointer-events: none;
+    }
+    .sq.user-hl::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--user-hl-color, rgba(239, 68, 68, 0.52));
+      pointer-events: none;
+      z-index: 2;
     }
     .sq.in-check {
       background: radial-gradient(circle, rgba(239,68,68,0.92) 0%, rgba(239,68,68,0.35) 62%, transparent 78%) !important;
@@ -1289,7 +1304,6 @@
     }
 
     function estimatePerformanceElo(avgAcc) {
-      // Maps 45..99% accuracy smoothly across ~450..2750
       const a = clamp(avgAcc, 35, 99.5);
       return Math.round(clamp(320 + Math.pow((a - 30) / 70, 1.55) * 2450, 350, 2900));
     }
@@ -1316,7 +1330,6 @@
         headers[match[1]] = match[2];
       }
 
-      // Extract clock comments per half-move if present
       const clkMatches = [];
       const clkRe = /\{[^}]*%clk\s+([0-9:.]+)[^}]*\}/g;
       let cm;
@@ -1329,7 +1342,6 @@
       } catch { ok = false; }
 
       if (!ok) {
-        // Strip comments & NAGs & retry
         const stripped = text
           .replace(/\{[^}]*\}/g, ' ')
           .replace(/\([^)]*\)/g, ' ')
@@ -1386,10 +1398,9 @@
       };
     }
 
-    // Check which squares are attacked by side `attackerColor` using board rays & offsets
     function getAttackedTargets(chess, byColor, fromSquare = null) {
       const board = chess.board();
-      const targets = new Map(); // sq -> list of attacker squares
+      const targets = new Map();
       const addAttack = (sq, attackerSq) => {
         if (!targets.has(sq)) targets.set(sq, []);
         targets.get(sq).push(attackerSq);
@@ -1526,7 +1537,6 @@
       const movedVal = PIECE_VALUES[moveObj.piece];
       const capVal = moveObj.captured ? PIECE_VALUES[moveObj.captured] : 0;
       if (movedVal >= 3 && oppAtt.has(moveObj.to) && movedVal > capVal + 0.5) {
-        // Verify opponent actually has a legal capture on moveObj.to
         const oppMoves = chessAfter.moves({ verbose: true });
         if (oppMoves.some(m => m.to === moveObj.to)) {
           const wpAfter = winProbForColor(evalAfter, mover);
@@ -1616,7 +1626,6 @@
     // 5. LOCAL PURE-JS FALLBACK ALPHA-BETA + QUIESCENCE + PESTO ENGINE
     // =========================================================================
     const LocalEngine = (() => {
-      // Tapered PeSTO tables (from White's perspective, index 0 = a8 .. 63 = h1)
       const MG_VAL = { p: 82, n: 337, b: 365, r: 477, q: 1025, k: 20000 };
       const EG_VAL = { p: 94, n: 281, b: 297, r: 512, q: 936, k: 20000 };
       const PHASE_W = { p: 0, n: 1, b: 1, r: 2, q: 4, k: 0 };
@@ -1693,7 +1702,6 @@
       ];
       const PST_MAP = { p: PST_MG_P, n: PST_MG_N, b: PST_MG_B, r: PST_MG_R, q: PST_MG_Q, k: PST_MG_K };
 
-      // Fast 0x88 state
       const PIECE_CODE = { P:1, N:2, B:3, R:4, Q:5, K:6, p:-1, n:-2, b:-3, r:-4, q:-5, k:-6 };
       const CODE_CHAR = { 1:'p', 2:'n', 3:'b', 4:'r', 5:'q', 6:'k' };
       const KNIGHT_D = [-33,-31,-18,-14,14,18,31,33];
@@ -1751,24 +1759,20 @@
       }
 
       function isAttacked0x88(b, sq, bySide) {
-        // Pawn attacks
         const pDir = bySide > 0 ? 16 : -16;
         const pawn = bySide;
         if (((sq + pDir - 1) & 0x88) === 0 && b[sq + pDir - 1] === pawn) return true;
         if (((sq + pDir + 1) & 0x88) === 0 && b[sq + pDir + 1] === pawn) return true;
-        // Knight
         const kn = bySide * 2;
         for (let i = 0; i < 8; i++) {
           const t = sq + KNIGHT_D[i];
           if ((t & 0x88) === 0 && b[t] === kn) return true;
         }
-        // King
         const kg = bySide * 6;
         for (let i = 0; i < 8; i++) {
           const t = sq + KING_D[i];
           if ((t & 0x88) === 0 && b[t] === kg) return true;
         }
-        // Diagonals
         const bish = bySide * 3, queen = bySide * 5;
         for (let i = 0; i < 4; i++) {
           let t = sq + BISH_D[i];
@@ -1781,7 +1785,6 @@
             t += BISH_D[i];
           }
         }
-        // Orthogonals
         const rook = bySide * 4;
         for (let i = 0; i < 4; i++) {
           let t = sq + ROOK_D[i];
@@ -1827,7 +1830,7 @@
             if (pc === 0 || (pc > 0 ? 1 : -1) !== side) continue;
             const abs = Math.abs(pc);
 
-            if (abs === 1) { // Pawn
+            if (abs === 1) {
               const dir = side > 0 ? -16 : 16;
               const promoRow = side > 0 ? 0 : 7;
               const startRow = side > 0 ? 6 : 1;
@@ -1931,16 +1934,16 @@
         const side = state.turn;
         b[m.to] = m.promo ? side * m.promo : b[m.from];
         b[m.from] = 0;
-        if (m.flags === 1) { // ep
+        if (m.flags === 1) {
           const capSq = m.to + (side > 0 ? 16 : -16);
           undo.captured = b[capSq];
           undo.epCapSq = capSq;
           b[capSq] = 0;
-        } else if (m.flags === 4) { // K castle
+        } else if (m.flags === 4) {
           const rFrom = side > 0 ? 0x77 : 0x07;
           const rTo = side > 0 ? 0x75 : 0x05;
           b[rTo] = b[rFrom]; b[rFrom] = 0;
-        } else if (m.flags === 8) { // Q castle
+        } else if (m.flags === 8) {
           const rFrom = side > 0 ? 0x70 : 0x00;
           const rTo = side > 0 ? 0x73 : 0x03;
           b[rTo] = b[rFrom]; b[rFrom] = 0;
@@ -2034,7 +2037,6 @@
         }
         if (legal.length === 0) return { lines: [], bestMove: null };
 
-        // Cap fallback depth sensibly so MultiPV over 30+ moves stays snappy (<180ms)
         const requestedDepth = opts.depth || 3;
         const multiPV = Math.min(opts.multiPV || 1, legal.length);
         const searchDepth = legal.length > 15 && multiPV > 3 ? Math.min(requestedDepth, 2) : Math.min(requestedDepth, 3);
@@ -2085,7 +2087,7 @@
     // =========================================================================
     const EngineManager = (() => {
       let worker = null;
-      let mode = 'loading'; // 'wasm' | 'js' | 'fallback'
+      let mode = 'loading';
       let statusLabel = 'Loading Stockfish…';
       let supportsLimitStrength = false;
       let busy = false;
@@ -2199,9 +2201,7 @@
           attachRuntimeErrorHandler(w);
           updateStatus('wasm', 'Stockfish 19 WASM');
           return;
-        } catch (err) {
-          // Try pure-JS Stockfish fallback
-        }
+        } catch (err) {}
         const jsUrls = [
           'https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/stockfish-19-asm.js',
           'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js'
@@ -2258,7 +2258,7 @@
             depth = 10,
             movetime = null,
             multiPV = 1,
-            limitElo = null, // null = full strength
+            limitElo = null,
             skillLevel = 20,
             candidateUcis = null,
             signal = null
@@ -2283,7 +2283,6 @@
           }
           const legalSet = new Set(legal.map(moveToUci));
 
-          // Drain any previous search / stop before sending new UCI commands
           const readyOk = await waitWorkerReady(activeWorker, 1500);
           if (!readyOk || worker !== activeWorker) {
             if (worker === activeWorker) {
@@ -2330,7 +2329,6 @@
             if (lines.length === 0 && cleanBm) {
               lines.push({ multipv: 1, uci: cleanBm, pv: [cleanBm], cpSide: 0, cpWhite: 0, mateWhite: null, depth: 1 });
             }
-            // If engine timed out or returned no valid move, fall back to LocalEngine so games never stall
             if (lines.length === 0 && (!signal || !signal.aborted)) {
               resolve(runFallback(fen, depth, multiPV, candidateUcis));
               return;
@@ -2395,7 +2393,6 @@
           activeWorker.addEventListener('message', onMsg);
           activeWorker.addEventListener('error', onErr);
 
-          // Apply explicit UCI options
           const clampedMpv = clamp(multiPV, 1, 250);
           activeWorker.postMessage(`setoption name MultiPV value ${clampedMpv}`);
           if (supportsLimitStrength) {
@@ -2447,7 +2444,6 @@
         });
       }
 
-      // Unified strength-aware search for Elo 0..3190
       async function searchAtElo(fen, positionCmd, elo, candidateUcis = null) {
         await initPromise;
         const c = new Chess(fen);
@@ -2463,13 +2459,11 @@
         }
 
         const clampedElo = clamp(Math.round(elo), 0, 3190);
-        // Elo 0: pure uniform random legal move
         if (clampedElo === 0) {
           const pick = legal[Math.floor(Math.random() * legal.length)];
           return { uci: moveToUci(pick), lines: [] };
         }
 
-        // Elo 1..1319: Scale Skill Level, cap depth 1..4, and mix controlled randomness/blunders
         if (clampedElo < 1320 || !supportsLimitStrength) {
           const t = clampedElo / 1319;
           const skill = Math.round(t * 10);
@@ -2492,7 +2486,6 @@
           }
 
           if (clampedElo >= 1320 && !supportsLimitStrength) {
-            // Legacy JS Stockfish fallback mapping 1320..3190 -> Skill 11..20 & depth 5..12
             const hiT = (clampedElo - 1320) / (3190 - 1320);
             const hiSkill = Math.round(11 + hiT * 9);
             const hiDepth = Math.round(5 + hiT * 7);
@@ -2504,7 +2497,6 @@
           return { uci: res.bestMove || moveToUci(legal[0]), lines: res.lines };
         }
 
-        // Elo 1320..3189: UCI_LimitStrength + UCI_Elo
         if (clampedElo < 3190) {
           const mt = clampedElo < 1700 ? 350 : 550;
           const res = await enqueue({
@@ -2514,7 +2506,6 @@
           return { uci: res.bestMove || moveToUci(legal[0]), lines: res.lines };
         }
 
-        // Elo 3190: Maximum Strength
         const res = await enqueue({
           fen, positionCmd, depth: 12, movetime: 750, multiPV: 1,
           limitElo: null, skillLevel: 20, candidateUcis
@@ -2531,7 +2522,6 @@
       };
     })();
 
-    // Kick off engine init immediately
     EngineManager.initPromise.catch(() => {});
 
     // =========================================================================
@@ -2717,7 +2707,7 @@
         trapLine: ['e4', 'e5', 'Nf3', 'd6', 'Bc4', 'Bg4', 'Nc3', 'g6', 'Nxe5', 'Bxd1', 'Bxf7+', 'Ke7', 'Nd5#'],
         refuteSide: 'b',
         refutePrompt: 'Wait — White just played 5. Nxe5? Wait no: if Black captures 5...dxe5 instead of taking the queen on d1, Black wins a piece! Find the refutation starting at move 5.',
-        refuteStartPly: 9, // after 5. Nxe5
+        refuteStartPly: 9,
         refuteLine: ['dxe5', 'Qxg4', 'Nf6']
       },
       {
@@ -3033,7 +3023,7 @@
     }
 
     // =========================================================================
-    // 9. REUSABLE INTERACTIVE CHESS BOARD WIDGET
+    // 9. REUSABLE INTERACTIVE CHESS BOARD WIDGET (WITH RIGHT-CLICK ARROWS & PREMOVES)
     // =========================================================================
     class ChessBoardWidget {
       constructor(containerEl, opts = {}) {
@@ -3043,13 +3033,22 @@
         this.showEvalBar = opts.showEvalBar !== false;
         this.editorMode = !!opts.editorMode;
         this.selectedEditorPiece = null;
-        this.onMoveAttempt = opts.onMoveAttempt || null; // (from, to, promo) => boolean|Promise
-        this.onEditorAction = opts.onEditorAction || null; // (sq) => void
+        this.onMoveAttempt = opts.onMoveAttempt || null;
+        this.onEditorAction = opts.onEditorAction || null;
         this.getLegalMovesForSquare = opts.getLegalMovesForSquare || ((chess, sq) => chess.moves({ square: sq, verbose: true }));
+        this.premoveEnabled = !!opts.premoveEnabled;
+        this.premoveColor = opts.premoveColor || null;
+        this.gameOver = !!opts.gameOver;
+        this.premoveQueue = [];
+        this.onPremoveChange = opts.onPremoveChange || null;
+        this.userArrows = [];
+        this.userHighlights = new Map();
+        this.previewArrow = null;
+
         this.chess = new Chess();
-        this.lastMove = null; // { from, to }
-        this.arrows = []; // [{ from, to, color }]
-        this.badge = null; // { sq, symbol, cls }
+        this.lastMove = null;
+        this.arrows = [];
+        this.badge = null;
         this.evalData = { cpWhite: 0, mateWhite: null };
         this.selectedSq = null;
         this.legalDests = [];
@@ -3087,6 +3086,122 @@
         this.promoBox = this.el.querySelector('[data-role="promoBox"]');
       }
 
+      setPremoveConfig({ enabled, color, gameOver } = {}) {
+        if (enabled !== undefined) this.premoveEnabled = !!enabled;
+        if (color !== undefined) this.premoveColor = color;
+        if (gameOver !== undefined) this.gameOver = !!gameOver;
+        if (!this.premoveEnabled || this.gameOver) {
+          this.clearPremoves(true);
+        }
+      }
+
+      clearPremoves(rerender = true) {
+        if (this.premoveQueue.length === 0) return;
+        this.premoveQueue = [];
+        this.selectedSq = null;
+        this.legalDests = [];
+        if (this.onPremoveChange) this.onPremoveChange(0);
+        if (rerender) this.renderBoard();
+      }
+
+      popPremove() {
+        if (this.premoveQueue.length === 0) return null;
+        const pm = this.premoveQueue.shift();
+        if (this.onPremoveChange) this.onPremoveChange(this.premoveQueue.length);
+        this.renderBoard();
+        return pm;
+      }
+
+      _isPremoveTurn() {
+        return !!(this.interactive && !this.editorMode && this.premoveEnabled && !this.gameOver && this.premoveColor && this.chess.turn() !== this.premoveColor);
+      }
+
+      _getVirtualPremoveBoard() {
+        const b = this.chess.board().map(row => row.map(cell => (cell ? { type: cell.type, color: cell.color } : null)));
+        const getSq = (sq) => {
+          const { f, r } = sqToCoords(sq);
+          return b[7 - r][f];
+        };
+        const setSq = (sq, val) => {
+          const { f, r } = sqToCoords(sq);
+          b[7 - r][f] = val;
+        };
+        for (const pm of this.premoveQueue) {
+          const p = getSq(pm.from);
+          if (!p) continue;
+          setSq(pm.from, null);
+          setSq(pm.to, pm.promotion ? { type: pm.promotion, color: p.color } : p);
+          if (p.type === 'k') {
+            if (pm.from === 'e1' && pm.to === 'g1') { setSq('f1', getSq('h1')); setSq('h1', null); }
+            else if (pm.from === 'e1' && pm.to === 'c1') { setSq('d1', getSq('a1')); setSq('a1', null); }
+            else if (pm.from === 'e8' && pm.to === 'g8') { setSq('f8', getSq('h8')); setSq('h8', null); }
+            else if (pm.from === 'e8' && pm.to === 'c8') { setSq('d8', getSq('a8')); setSq('a8', null); }
+          }
+        }
+        return b;
+      }
+
+      _getPremoveMovesForSquare(sq) {
+        const vb = this._getVirtualPremoveBoard();
+        const { f, r } = sqToCoords(sq);
+        const piece = vb[7 - r][f];
+        if (!piece || piece.color !== this.premoveColor) return [];
+
+        const moves = [];
+        const add = (to, promotion = undefined) => {
+          if (!to || to === sq) return;
+          moves.push({ from: sq, to, promotion });
+        };
+
+        if (piece.type === 'p') {
+          const dir = piece.color === 'w' ? 1 : -1;
+          const startRank = piece.color === 'w' ? 1 : 6;
+          const promoRank = piece.color === 'w' ? 7 : 0;
+          const isPromo = (r + dir) === promoRank;
+          const pushTarget = (tf, tr) => {
+            const to = coordsToSq(tf, tr);
+            if (!to) return;
+            if (isPromo) {
+              for (const pr of ['q', 'r', 'b', 'n']) add(to, pr);
+            } else {
+              add(to);
+            }
+          };
+          pushTarget(f, r + dir);
+          pushTarget(f - 1, r + dir);
+          pushTarget(f + 1, r + dir);
+          if (r === startRank) {
+            const two = coordsToSq(f, r + 2 * dir);
+            if (two) add(two);
+          }
+        } else if (piece.type === 'n') {
+          for (const [df, dr] of [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]]) {
+            add(coordsToSq(f + df, r + dr));
+          }
+        } else if (piece.type === 'k') {
+          for (let df = -1; df <= 1; df++) {
+            for (let dr = -1; dr <= 1; dr++) {
+              if (!df && !dr) continue;
+              add(coordsToSq(f + df, r + dr));
+            }
+          }
+          if (piece.color === 'w' && sq === 'e1') { add('g1'); add('c1'); }
+          if (piece.color === 'b' && sq === 'e8') { add('g8'); add('c8'); }
+        } else {
+          const dirs = [];
+          if (piece.type === 'b' || piece.type === 'q') dirs.push([1,1],[1,-1],[-1,1],[-1,-1]);
+          if (piece.type === 'r' || piece.type === 'q') dirs.push([1,0],[-1,0],[0,1],[0,-1]);
+          for (const [df, dr] of dirs) {
+            let nf = f + df, nr = r + dr;
+            while (nf >= 0 && nf <= 7 && nr >= 0 && nr <= 7) {
+              add(coordsToSq(nf, nr));
+              nf += df; nr += dr;
+            }
+          }
+        }
+        return moves;
+      }
+
       setPosition(fen, opts = {}) {
         const c = new Chess();
         if (!c.load(fen)) return;
@@ -3094,6 +3209,15 @@
         if ('lastMove' in opts) this.lastMove = opts.lastMove;
         if ('arrows' in opts) this.arrows = opts.arrows || [];
         if ('badge' in opts) this.badge = opts.badge || null;
+        if (!opts.preserveAnnotations) {
+          this.userArrows = [];
+          this.userHighlights.clear();
+          this.previewArrow = null;
+        }
+        if (opts.clearPremoves) {
+          this.premoveQueue = [];
+          if (this.onPremoveChange) this.onPremoveChange(0);
+        }
         this.selectedSq = null;
         this.legalDests = [];
         this.renderBoard();
@@ -3117,7 +3241,7 @@
 
       updateEvalBar(ev) {
         this.evalData = ev || { cpWhite: 0, mateWhite: null };
-        const wp = winProbWhite(this.evalData); // 0..100
+        const wp = winProbWhite(this.evalData);
         const flipped = this.orientation === 'b';
         this.evalWrap.classList.toggle('flipped', flipped);
         this.evalWhiteEl.style.height = `${clamp(wp, 3, 97)}%`;
@@ -3141,6 +3265,11 @@
         const turn = this.chess.turn();
         const legalMap = new Map();
         for (const m of this.legalDests) legalMap.set(m.to, m);
+        const premoveSqs = new Set();
+        for (const pm of this.premoveQueue) {
+          premoveSqs.add(pm.from);
+          premoveSqs.add(pm.to);
+        }
 
         let html = '';
         for (let vr = 0; vr < 8; vr++) {
@@ -3150,17 +3279,21 @@
             const sq = coordsToSq(fileIdx, rankIdx);
             const isLight = ((fileIdx + rankIdx) % 2) === 1;
             const piece = board[7 - rankIdx][fileIdx];
+            const hlColor = this.userHighlights.get(sq);
 
             let cls = `sq ${isLight ? 'light' : 'dark'}`;
             if (this.lastMove && (this.lastMove.from === sq || this.lastMove.to === sq)) cls += ' last-move';
+            if (premoveSqs.has(sq)) cls += ' premove-sq';
             if (this.selectedSq === sq) cls += ' selected';
+            if (hlColor) cls += ' user-hl';
             if (inCheck && piece && piece.type === 'k' && piece.color === turn) cls += ' in-check';
 
             const showFile = vr === 7;
             const showRank = vf === 0;
             const destMove = legalMap.get(sq);
+            const styleAttr = hlColor ? ` style="--user-hl-color:${hlColor};"` : '';
 
-            html += `<div class="${cls}" data-square="${sq}">`;
+            html += `<div class="${cls}" data-square="${sq}"${styleAttr}>`;
             if (showRank) html += `<span class="sq-coord-rank">${rankIdx + 1}</span>`;
             if (showFile) html += `<span class="sq-coord-file">${String.fromCharCode(97 + fileIdx)}</span>`;
             if (destMove) {
@@ -3180,7 +3313,20 @@
       }
 
       renderArrows() {
-        if (!this.arrows || this.arrows.length === 0) {
+        const premoveArrows = this.premoveQueue.map(pm => ({
+          from: pm.from,
+          to: pm.to,
+          color: '#eb6150',
+          opacity: 0.78,
+          width: 14
+        }));
+        const allArrows = [
+          ...(this.arrows || []),
+          ...premoveArrows,
+          ...(this.userArrows || []),
+          ...(this.previewArrow ? [this.previewArrow] : [])
+        ];
+        if (allArrows.length === 0) {
           this.arrowsSvg.innerHTML = '';
           return;
         }
@@ -3192,10 +3338,10 @@
         };
         let defs = '<defs>';
         let lines = '';
-        this.arrows.forEach((a, idx) => {
+        allArrows.forEach((a, idx) => {
           const col = a.color || '#22c55e';
           const opacity = a.opacity ?? 0.85;
-          const id = `arrowHead_${idx}_${col.replace('#','')}`;
+          const id = `arrowHead_${idx}_${col.replace(/[^a-zA-Z0-9]/g,'')}`;
           defs += `<marker id="${id}" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto"><polygon points="0 0, 4 2, 0 4" fill="${col}"/></marker>`;
           const p1 = sqCenter(a.from);
           const p2 = sqCenter(a.to);
@@ -3235,6 +3381,24 @@
       }
 
       async _tryMove(from, to) {
+        if (this._isPremoveTurn()) {
+          const pmLegal = this._getPremoveMovesForSquare(from).filter(m => m.to === to);
+          if (pmLegal.length === 0) return false;
+          let promo = undefined;
+          if (pmLegal.some(m => m.promotion)) {
+            promo = await this._promptPromotion(this.premoveColor);
+            if (!promo) return false;
+          }
+          if (this.premoveQueue.length >= 5) this.premoveQueue.shift();
+          this.premoveQueue.push({ from, to, promotion: promo });
+          this.selectedSq = null;
+          this.legalDests = [];
+          SoundFX.move();
+          if (this.onPremoveChange) this.onPremoveChange(this.premoveQueue.length);
+          this.renderBoard();
+          return true;
+        }
+
         const legal = this.getLegalMovesForSquare(this.chess, from).filter(m => m.to === to);
         if (legal.length === 0) return false;
         let promo = undefined;
@@ -3252,22 +3416,80 @@
 
       _bindPointer() {
         let dragState = null;
+        let rightDrag = null;
+
+        const getRightArrowColor = (e) => {
+          if (e.shiftKey) return '#22c55e';
+          if (e.ctrlKey || e.metaKey) return '#ef4444';
+          if (e.altKey) return '#3b82f6';
+          return '#f59e0b';
+        };
+        const getRightHighlightColor = (e) => {
+          if (e.ctrlKey || e.metaKey) return 'rgba(250, 204, 21, 0.52)';
+          if (e.altKey) return 'rgba(59, 130, 246, 0.52)';
+          if (e.shiftKey) return 'rgba(34, 197, 94, 0.52)';
+          return 'rgba(239, 68, 68, 0.52)';
+        };
+        const squareFromPoint = (x, y) => {
+          const elUnder = document.elementFromPoint(x, y);
+          const sqEl = elUnder && elUnder.closest('[data-square]');
+          return (sqEl && this.boardGrid.contains(sqEl)) ? sqEl.dataset.square : null;
+        };
+
+        this.boardShell.addEventListener('contextmenu', (e) => e.preventDefault());
 
         this.boardGrid.addEventListener('pointerdown', (e) => {
-          if (!this.interactive) return;
           const sqEl = e.target.closest('[data-square]');
           if (!sqEl) return;
           const sq = sqEl.dataset.square;
+
+          // Right-click: cancel premoves OR start drawing arrow / highlighting square
+          if (e.button === 2) {
+            e.preventDefault();
+            let cancelledPremove = false;
+            if (this.premoveQueue.length > 0) {
+              this.clearPremoves(true);
+              cancelledPremove = true;
+            }
+            rightDrag = {
+              from: sq,
+              cancelledPremove,
+              startX: e.clientX,
+              startY: e.clientY
+            };
+            sqEl.setPointerCapture?.(e.pointerId);
+            return;
+          }
+
+          if (e.button !== 0) return;
+
+          // Left-click clears user-drawn arrows/highlights (just like Chess.com)
+          if (this.userArrows.length > 0 || this.userHighlights.size > 0) {
+            this.userArrows = [];
+            this.userHighlights.clear();
+            this.previewArrow = null;
+            this.renderBoard();
+          }
+
+          if (!this.interactive) return;
 
           if (this.editorMode) {
             if (this.onEditorAction) this.onEditorAction(sq);
             return;
           }
 
-          const piece = this.chess.get(sq);
-          const isTurnPiece = piece && piece.color === this.chess.turn();
+          const isPremove = this._isPremoveTurn();
+          const activeColor = isPremove ? this.premoveColor : this.chess.turn();
+          let piece = null;
+          if (isPremove) {
+            const vb = this._getVirtualPremoveBoard();
+            const { f, r } = sqToCoords(sq);
+            piece = vb[7 - r][f];
+          } else {
+            piece = this.chess.get(sq);
+          }
+          const isTurnPiece = piece && piece.color === activeColor;
 
-          // If clicking a legal destination of currently selected square
           if (this.selectedSq && this.legalDests.some(m => m.to === sq)) {
             this._tryMove(this.selectedSq, sq);
             return;
@@ -3280,7 +3502,9 @@
             return;
           }
 
-          const legal = this.getLegalMovesForSquare(this.chess, sq);
+          const legal = isPremove
+            ? this._getPremoveMovesForSquare(sq)
+            : this.getLegalMovesForSquare(this.chess, sq);
           dragState = {
             from: sq,
             piece,
@@ -3295,6 +3519,18 @@
         });
 
         window.addEventListener('pointermove', (e) => {
+          if (rightDrag) {
+            if (!this.el.isConnected) { rightDrag = null; this.previewArrow = null; return; }
+            const toSq = squareFromPoint(e.clientX, e.clientY);
+            if (toSq && toSq !== rightDrag.from) {
+              this.previewArrow = { from: rightDrag.from, to: toSq, color: getRightArrowColor(e), opacity: 0.65 };
+            } else {
+              this.previewArrow = null;
+            }
+            this.renderArrows();
+            return;
+          }
+
           if (!dragState || !this.el.isConnected) { dragState = null; return; }
           const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
           if (!dragState.dragging && dist >= 6) {
@@ -3318,6 +3554,34 @@
         });
 
         window.addEventListener('pointerup', (e) => {
+          if (rightDrag && (e.button === 2 || e.buttons === 0)) {
+            const rd = rightDrag;
+            rightDrag = null;
+            this.previewArrow = null;
+            if (!this.el.isConnected) return;
+
+            const toSq = squareFromPoint(e.clientX, e.clientY);
+            if (toSq && toSq !== rd.from) {
+              const col = getRightArrowColor(e);
+              const idx = this.userArrows.findIndex(a => a.from === rd.from && a.to === toSq);
+              if (idx !== -1) {
+                if (this.userArrows[idx].color === col) this.userArrows.splice(idx, 1);
+                else this.userArrows[idx].color = col;
+              } else {
+                this.userArrows.push({ from: rd.from, to: toSq, color: col });
+              }
+              this.renderArrows();
+            } else if (toSq === rd.from && !rd.cancelledPremove) {
+              const col = getRightHighlightColor(e);
+              if (this.userHighlights.get(rd.from) === col) this.userHighlights.delete(rd.from);
+              else this.userHighlights.set(rd.from, col);
+              this.renderBoard();
+            } else {
+              this.renderArrows();
+            }
+            return;
+          }
+
           if (!dragState || !this.el.isConnected) { if (dragState?.ghost) dragState.ghost.remove(); dragState = null; return; }
           const ds = dragState;
           dragState = null;
@@ -3326,9 +3590,7 @@
           this.boardGrid.querySelectorAll('.dragging-origin').forEach(x => x.classList.remove('dragging-origin'));
 
           if (ds.dragging) {
-            const elUnder = document.elementFromPoint(e.clientX, e.clientY);
-            const targetSqEl = elUnder && elUnder.closest('[data-square]');
-            const targetSq = targetSqEl ? targetSqEl.dataset.square : null;
+            const targetSq = squareFromPoint(e.clientX, e.clientY);
             if (targetSq && targetSq !== ds.from && ds.legal.some(m => m.to === targetSq)) {
               this._tryMove(ds.from, targetSq);
             } else {
@@ -3337,7 +3599,6 @@
               this.renderBoard();
             }
           } else {
-            // Simple tap/click toggle
             if (this.selectedSq === ds.from) {
               this.selectedSq = null;
               this.legalDests = [];
@@ -3346,6 +3607,25 @@
               this.legalDests = ds.legal;
             }
             this.renderBoard();
+          }
+        });
+
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && this.el.isConnected) {
+            let dirty = false;
+            if (this.premoveQueue.length > 0) {
+              this.clearPremoves(false);
+              dirty = true;
+            }
+            if (this.userArrows.length > 0 || this.userHighlights.size > 0 || this.selectedSq) {
+              this.userArrows = [];
+              this.userHighlights.clear();
+              this.previewArrow = null;
+              this.selectedSq = null;
+              this.legalDests = [];
+              dirty = true;
+            }
+            if (dirty) this.renderBoard();
           }
         });
       }
@@ -3523,7 +3803,6 @@
         eco: null
       }];
 
-      // Pre-build positions using exact parsed FENs so castling/promotions never desync
       const tempChess = new Chess();
       tempChess.load(parsed.startFen);
       const posList = [{ fen: (parsed.fens && parsed.fens[0]) || tempChess.fen(), move: null, sansSoFar: [] }];
@@ -3540,7 +3819,6 @@
         posList.push({ fen: fenAfter, move: m, sansSoFar: [...sansAcc] });
       }
 
-      // Analyze each position
       const evals = [];
       for (let i = 0; i < posList.length; i++) {
         if (abortObj.aborted) return null;
@@ -3676,7 +3954,6 @@
       const val = (rawInput || '').trim();
       if (!val) throw new Error('Please paste a PGN, Lichess URL, or Chess.com URL.');
 
-      // Lichess URL
       const lichessMatch = val.match(/lichess\.org\/([A-Za-z0-9]{8})/);
       if (lichessMatch) {
         const gid = lichessMatch[1];
@@ -3687,7 +3964,6 @@
         return await res.text();
       }
 
-      // Chess.com game URL (supports rvchess.com too!)
       const ccMatch = val.match(/(?:chess\.com|rvchess\.com)\/(?:game\/)?(live|daily)\/(\d+)/i);
       if (ccMatch) {
         const kind = ccMatch[1].toLowerCase();
@@ -3697,7 +3973,6 @@
           if (res.ok) {
             const data = await res.json();
             if (data && data.game && data.game.pgnHeaders && data.game.moveList) {
-              // If callback happens to allow CORS and provides PGN
               if (data.game.pgn) return data.game.pgn;
             }
           }
@@ -3705,7 +3980,6 @@
         throw new Error('Chess.com\'s direct game URL endpoint blocks browser CORS. Use the Chess.com username fetcher below or paste the game PGN directly!');
       }
 
-      // Otherwise treat as raw PGN
       return val;
     }
 
@@ -3819,7 +4093,6 @@
           </div>
         `;
 
-        // Responsive tweak
         const grid = container.querySelector('.review-import-grid');
         if (window.innerWidth < 860 && grid) grid.style.gridTemplateColumns = '1fr';
 
@@ -4149,7 +4422,6 @@
             SoundFX.playForMove(f.move, c.in_check());
           }
 
-          // Coach card
           const hdr = container.querySelector('#revCoachHeader');
           const txt = container.querySelector('#revCoachText');
           const pvWrap = container.querySelector('#revPvWrap');
@@ -4160,7 +4432,6 @@
           }
           txt.textContent = f.explanation;
 
-          // Clickable PV continuation
           if (f.bestPv && f.bestPv.length > 0 && f.beforeFen) {
             const pvMoves = [];
             const pc = new Chess(f.beforeFen);
@@ -4309,7 +4580,7 @@
 
       const state = {
         activeTab: pending.tab || (pending.botId ? 'bots' : 'plain'),
-        kind: pending.kind || (pending.botId ? 'bot' : 'plain'), // 'plain' | 'bot' | 'mode' | 'custom'
+        kind: pending.kind || (pending.botId ? 'bot' : 'plain'),
         selectedBotId: pending.botId || 'drawfish',
         selectedModeId: pending.modeId || 'no-engine-move',
         playerColor: 'w',
@@ -4317,16 +4588,17 @@
         liveElo: 1400,
         showEvalBar: true,
         showBestArrows: false,
+        premovesEnabled: true,
         customRules: [{ trigger: 'capture', delta: -100 }],
         customFen: '',
         activeRules: [],
         shuffleRules: [],
         startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
         chess: new Chess(),
-        moveLog: [], // { san, color, eloAfter, delta, note }
-        historyStack: [], // snapshots for Undo
+        moveLog: [],
+        historyStack: [],
         botState: {
-          lightDarkExpect: 'light', // 'light' | 'dark'
+          lightDarkExpect: 'light',
           flipIsMax: false,
           copycatTargetWpLoss: 0,
           copycatTargetCpLoss: 0
@@ -4413,6 +4685,8 @@
         state.startFen = startFen;
         state.chess = new Chess();
         if (!state.chess.load(startFen)) state.chess = new Chess();
+        boardWidget.clearPremoves(false);
+        boardWidget.setPremoveConfig({ enabled: state.premovesEnabled, color: state.playerColor, gameOver: false });
         boardWidget.setOrientation(state.playerColor);
         boardWidget.updateEvalBar({ cpWhite: 0, mateWhite: null });
         syncUi();
@@ -4477,6 +4751,7 @@
       const finishGame = (outcome, message) => {
         state.gameOverResult = { outcome, message };
         state.thinking = false;
+        boardWidget.setPremoveConfig({ enabled: state.premovesEnabled, color: state.playerColor, gameOver: true });
         SoundFX.gameEnd(outcome === 'win');
         if (outcome === 'win' && state.kind === 'bot') {
           Storage.markBotBeaten(state.selectedBotId);
@@ -4674,7 +4949,6 @@
             }
           }
 
-          // Standard Elo-driven bots (250↔3600, TiredFish, Smartin, HungryMartin, Slothful King, Plain, Rule Modes, Custom)
           const res = await EngineManager.searchAtElo(fen, posCmd, state.liveElo, botId === 'slothful-king' ? candidateUcis : null);
           return { uci: (res && res.uci) || candidateUcis[0], note: '' };
         } catch (err) {
@@ -4709,7 +4983,6 @@
 
         let m = state.chess.move(uciToMoveObj(pick.uci));
         if (!m) {
-          // Last-resort legal move fallback so Stockfish never leaves the game stuck
           let legal = state.chess.moves({ verbose: true });
           if (botId === 'slothful-king') legal = filterSlothfulKingMoves(state.chess, legal);
           if (legal.length > 0) m = state.chess.move(legal[0]);
@@ -4723,7 +4996,6 @@
         const inCheck = state.chess.in_check();
         SoundFX.playForMove(m, inCheck);
 
-        // Post-move Elo updates for dynamic bots
         let delta = 0;
         let note = pick.note || '';
         const prevElo = state.liveElo;
@@ -4747,7 +5019,6 @@
 
         state.moveLog.push({ san: m.san, color: m.color, eloAfter: state.liveElo, delta, note });
 
-        // Update live eval bar fast
         if (state.showEvalBar) {
           const evalFen = state.chess.fen();
           EngineManager.analyze(evalFen, { depth: 7, multiPV: 1 }).then(evRes => {
@@ -4757,9 +5028,28 @@
           });
         }
 
-        boardWidget.setPosition(state.chess.fen(), { lastMove: { from: m.from, to: m.to }, arrows: [] });
+        boardWidget.setPosition(state.chess.fen(), { lastMove: { from: m.from, to: m.to }, arrows: [], preserveAnnotations: true });
         if (checkGameEnd(botId === 'slothful-king')) return;
         syncUi();
+
+        // Execute queued premove if enabled and legal
+        const nextPm = boardWidget.popPremove();
+        if (nextPm && state.premovesEnabled && !state.gameOverResult && state.chess.turn() === state.playerColor) {
+          let allowed = state.chess.moves({ verbose: true });
+          if (botId === 'slothful-king') allowed = filterSlothfulKingMoves(state.chess, allowed);
+          const isLegalPm = allowed.some(x => x.from === nextPm.from && x.to === nextPm.to && (!nextPm.promotion || x.promotion === nextPm.promotion));
+          if (isLegalPm) {
+            setTimeout(() => {
+              if (seq === state.gameSeq && !state.gameOverResult && state.chess.turn() === state.playerColor) {
+                handlePlayerMove(nextPm.from, nextPm.to, nextPm.promotion);
+              }
+            }, 45);
+            return;
+          } else {
+            boardWidget.clearPremoves();
+          }
+        }
+
         preparePlayerTurnAnalysis();
       };
 
@@ -4768,121 +5058,116 @@
         const seq = state.gameSeq;
         state.playerLock = true;
         try {
+          const isSloth = state.kind === 'bot' && state.selectedBotId === 'slothful-king';
+          if (isSloth) {
+            const rawMoves = state.chess.moves({ square: from, verbose: true });
+            const allowed = filterSlothfulKingMoves(state.chess, state.chess.moves({ verbose: true }));
+            if (rawMoves.some(x => x.to === to) && !allowed.some(x => x.from === from && x.to === to)) {
+              showToast('Slothful King: King can only move to capture or when forced out of check!', 'warn');
+              return false;
+            }
+          }
 
-        const isSloth = state.kind === 'bot' && state.selectedBotId === 'slothful-king';
-        if (isSloth) {
-          const rawMoves = state.chess.moves({ square: from, verbose: true });
-          const allowed = filterSlothfulKingMoves(state.chess, state.chess.moves({ verbose: true }));
-          if (rawMoves.some(x => x.to === to) && !allowed.some(x => x.from === from && x.to === to)) {
-            showToast('Slothful King: King can only move to capture or when forced out of check!', 'warn');
+          pushSnapshot();
+
+          const needPre = state.activeRules.length > 0 || (state.kind === 'bot' && state.selectedBotId === 'copycat');
+          const fenBefore = state.chess.fen();
+          let pre = state.preMoveAnalysis;
+          if (needPre && (!pre || pre.fen !== fenBefore)) {
+            const r = await EngineManager.analyze(fenBefore, { depth: 8, multiPV: 1 });
+            if (r.lines && r.lines[0]) {
+              pre = { fen: fenBefore, bestUci: r.lines[0].uci, evalWhite: { cpWhite: r.lines[0].cpWhite, mateWhite: r.lines[0].mateWhite } };
+            }
+          }
+
+          if (seq !== state.gameSeq) {
             return false;
           }
-        }
 
-        // Snapshot for Undo BEFORE player move
-        pushSnapshot();
-
-        // Ensure pre-move analysis exists if rules or copycat need it
-        const needPre = state.activeRules.length > 0 || (state.kind === 'bot' && state.selectedBotId === 'copycat');
-        const fenBefore = state.chess.fen();
-        let pre = state.preMoveAnalysis;
-        if (needPre && (!pre || pre.fen !== fenBefore)) {
-          const r = await EngineManager.analyze(fenBefore, { depth: 8, multiPV: 1 });
-          if (r.lines && r.lines[0]) {
-            pre = { fen: fenBefore, bestUci: r.lines[0].uci, evalWhite: { cpWhite: r.lines[0].cpWhite, mateWhite: r.lines[0].mateWhite } };
+          const moveObj = state.chess.move({ from, to, promotion: promo });
+          if (!moveObj) {
+            state.historyStack.pop();
+            return false;
           }
-        }
 
-        if (seq !== state.gameSeq) {
-          return false;
-        }
+          const inCheck = state.chess.in_check();
+          SoundFX.playForMove(moveObj, inCheck);
+          boardWidget.setPosition(state.chess.fen(), { lastMove: { from: moveObj.from, to: moveObj.to }, arrows: [], preserveAnnotations: true });
 
-        const moveObj = state.chess.move({ from, to, promotion: promo });
-        if (!moveObj) {
-          state.historyStack.pop();
-          return false;
-        }
+          let delta = 0;
+          let note = '';
+          const botId = state.kind === 'bot' ? state.selectedBotId : null;
 
-        const inCheck = state.chess.in_check();
-        SoundFX.playForMove(moveObj, inCheck);
-        boardWidget.setPosition(state.chess.fen(), { lastMove: { from: moveObj.from, to: moveObj.to }, arrows: [] });
-
-        // Evaluate player's move for Copycat / Dynamic Rule Modes / 250<->3600
-        let delta = 0;
-        let note = '';
-        const botId = state.kind === 'bot' ? state.selectedBotId : null;
-
-        if (botId === 'flip-250-3600' && moveObj.captured) {
-          const prev = state.liveElo;
-          state.botState.flipIsMax = !state.botState.flipIsMax;
-          state.liveElo = state.botState.flipIsMax ? 3190 : 250;
-          delta = state.liveElo - prev;
-          note = `Flipped to ${state.liveElo === 3190 ? 'MAX' : 250}`;
-        }
-
-        const needAfterEval = state.activeRules.some(r => r.trigger === 'blunder') || botId === 'copycat';
-        let afterEval = null;
-        if (needAfterEval && !state.chess.in_checkmate() && !state.chess.in_draw()) {
-          const rAfter = await EngineManager.analyze(state.chess.fen(), { depth: 8, multiPV: 1 });
-          if (rAfter.lines && rAfter.lines[0]) {
-            afterEval = { cpWhite: rAfter.lines[0].cpWhite, mateWhite: rAfter.lines[0].mateWhite };
+          if (botId === 'flip-250-3600' && moveObj.captured) {
+            const prev = state.liveElo;
+            state.botState.flipIsMax = !state.botState.flipIsMax;
+            state.liveElo = state.botState.flipIsMax ? 3190 : 250;
+            delta = state.liveElo - prev;
+            note = `Flipped to ${state.liveElo === 3190 ? 'MAX' : 250}`;
           }
-        } else if (state.chess.in_checkmate()) {
-          afterEval = { cpWhite: state.playerColor === 'w' ? 30000 : -30000, mateWhite: state.playerColor === 'w' ? 1 : -1 };
-        } else if (state.chess.in_draw()) {
-          afterEval = { cpWhite: 0, mateWhite: null };
-        }
 
-        let wpLoss = 0;
-        if (pre && afterEval) {
-          const wpB = winProbForColor(pre.evalWhite, state.playerColor);
-          const wpA = winProbForColor(afterEval, state.playerColor);
-          wpLoss = Math.max(0, wpB - wpA);
-          const cpB = evalToNumericCp(pre.evalWhite) * (state.playerColor === 'w' ? 1 : -1);
-          const cpA = evalToNumericCp(afterEval) * (state.playerColor === 'w' ? 1 : -1);
-          state.botState.copycatTargetWpLoss = wpLoss;
-          state.botState.copycatTargetCpLoss = Math.max(0, cpB - cpA);
-        }
-
-        if (state.activeRules.length > 0 && pre) {
-          const uciPlayed = moveToUci(moveObj);
-          const isTop = uciPlayed === pre.bestUci;
-          const trigMap = {
-            engine_top: isTop,
-            other_move: !isTop,
-            capture: Boolean(moveObj.captured),
-            non_capture: !moveObj.captured,
-            blunder: wpLoss >= 20,
-            check: inCheck,
-            promotion: Boolean(moveObj.promotion)
-          };
-          const prevElo = state.liveElo;
-          let ruleDelta = 0;
-          for (const r of state.activeRules) {
-            if (trigMap[r.trigger]) ruleDelta += r.delta;
+          const needAfterEval = state.activeRules.some(r => r.trigger === 'blunder') || botId === 'copycat';
+          let afterEval = null;
+          if (needAfterEval && !state.chess.in_checkmate() && !state.chess.in_draw()) {
+            const rAfter = await EngineManager.analyze(state.chess.fen(), { depth: 8, multiPV: 1 });
+            if (rAfter.lines && rAfter.lines[0]) {
+              afterEval = { cpWhite: rAfter.lines[0].cpWhite, mateWhite: rAfter.lines[0].mateWhite };
+            }
+          } else if (state.chess.in_checkmate()) {
+            afterEval = { cpWhite: state.playerColor === 'w' ? 30000 : -30000, mateWhite: state.playerColor === 'w' ? 1 : -1 };
+          } else if (state.chess.in_draw()) {
+            afterEval = { cpWhite: 0, mateWhite: null };
           }
-          if (ruleDelta !== 0) {
-            state.liveElo = clamp(state.liveElo + ruleDelta, 0, 3190);
-            delta += (state.liveElo - prevElo);
-            const isShuf = state.kind === 'mode' && state.selectedModeId === 'shuffle';
-            note = isShuf ? 'Mystery rule!' : (delta > 0 ? 'Stockfish stronger' : 'Stockfish weaker');
+
+          let wpLoss = 0;
+          if (pre && afterEval) {
+            const wpB = winProbForColor(pre.evalWhite, state.playerColor);
+            const wpA = winProbForColor(afterEval, state.playerColor);
+            wpLoss = Math.max(0, wpB - wpA);
+            const cpB = evalToNumericCp(pre.evalWhite) * (state.playerColor === 'w' ? 1 : -1);
+            const cpA = evalToNumericCp(afterEval) * (state.playerColor === 'w' ? 1 : -1);
+            state.botState.copycatTargetWpLoss = wpLoss;
+            state.botState.copycatTargetCpLoss = Math.max(0, cpB - cpA);
           }
-        }
 
-        state.moveLog.push({ san: moveObj.san, color: moveObj.color, eloAfter: state.liveElo, delta, note });
-        if (afterEval && state.showEvalBar) boardWidget.updateEvalBar(afterEval);
+          if (state.activeRules.length > 0 && pre) {
+            const uciPlayed = moveToUci(moveObj);
+            const isTop = uciPlayed === pre.bestUci;
+            const trigMap = {
+              engine_top: isTop,
+              other_move: !isTop,
+              capture: Boolean(moveObj.captured),
+              non_capture: !moveObj.captured,
+              blunder: wpLoss >= 20,
+              check: inCheck,
+              promotion: Boolean(moveObj.promotion)
+            };
+            const prevElo = state.liveElo;
+            let ruleDelta = 0;
+            for (const r of state.activeRules) {
+              if (trigMap[r.trigger]) ruleDelta += r.delta;
+            }
+            if (ruleDelta !== 0) {
+              state.liveElo = clamp(state.liveElo + ruleDelta, 0, 3190);
+              delta += (state.liveElo - prevElo);
+              const isShuf = state.kind === 'mode' && state.selectedModeId === 'shuffle';
+              note = isShuf ? 'Mystery rule!' : (delta > 0 ? 'Stockfish stronger' : 'Stockfish weaker');
+            }
+          }
 
-        if (seq !== state.gameSeq) return true;
-        if (checkGameEnd(isSloth)) return true;
-        syncUi();
-        makeAiMove();
-        return true;
+          state.moveLog.push({ san: moveObj.san, color: moveObj.color, eloAfter: state.liveElo, delta, note });
+          if (afterEval && state.showEvalBar) boardWidget.updateEvalBar(afterEval);
+
+          if (seq !== state.gameSeq) return true;
+          if (checkGameEnd(isSloth)) return true;
+          syncUi();
+          makeAiMove();
+          return true;
         } finally {
           if (seq === state.gameSeq) state.playerLock = false;
         }
       };
 
-      // Render Play Shell
       const beaten = Storage.getBeatenBots();
       container.innerHTML = `
         <div class="bot-of-day">
@@ -4910,7 +5195,8 @@
                   <div class="tiny muted" id="playAiSubtitle"></div>
                 </div>
               </div>
-              <div style="display:flex;align-items:center;gap:6px;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+                <span class="pill pill-red" id="premoveQueuedBadge" style="display:none;cursor:pointer;" title="Right-click board or press Esc to cancel">Premove (0)</span>
                 <span class="pill pill-blue" id="liveEloBadge">Elo 1400</span>
                 <span class="pill pill-gold" id="aiThinkingBadge" style="display:none;">Thinking…</span>
               </div>
@@ -4933,6 +5219,7 @@
                 <button class="btn btn-sm btn-danger" id="playResignBtn">🏳 Resign</button>
               </div>
             </div>
+            <div class="tiny muted" style="text-align:center;">Tip: Right-drag to draw arrows (Shift/Ctrl/Alt for colors) · Right-click or Esc cancels premoves</div>
           </div>
 
           <div style="display:flex;flex-direction:column;gap:12px;">
@@ -4968,6 +5255,10 @@
                   <span class="tiny">Best-move arrow</span>
                   <div class="switch" id="toggleArrowSwitch"></div>
                 </div>
+                <div class="toggle-row" style="gap:8px;">
+                  <span class="tiny">Premoves</span>
+                  <div class="switch on" id="togglePremoveSwitch"></div>
+                </div>
               </div>
             </div>
 
@@ -4997,6 +5288,18 @@
       const boardWidget = new ChessBoardWidget(container.querySelector('#playBoardMount'), {
         interactive: true,
         showEvalBar: true,
+        premoveEnabled: true,
+        premoveColor: state.playerColor,
+        onPremoveChange: (count) => {
+          const b = container.querySelector('#premoveQueuedBadge');
+          if (!b) return;
+          if (count > 0) {
+            b.style.display = 'inline-flex';
+            b.textContent = count === 1 ? 'Premove queued (✕)' : `${count} Premoves (✕)`;
+          } else {
+            b.style.display = 'none';
+          }
+        },
         getLegalMovesForSquare: (c, sq) => {
           const raw = c.moves({ square: sq, verbose: true });
           if (state.kind === 'bot' && state.selectedBotId === 'slothful-king') {
@@ -5007,6 +5310,8 @@
         },
         onMoveAttempt: handlePlayerMove
       });
+
+      container.querySelector('#premoveQueuedBadge').onclick = () => boardWidget.clearPremoves(true);
 
       const renderBotTabIfVisible = () => {
         if (state.activeTab === 'bots' || state.activeTab === 'popular') renderPlayTabBody();
@@ -5254,9 +5559,8 @@
 
         const hist = state.chess.history({ verbose: true });
         const lastM = hist.length > 0 ? hist[hist.length - 1] : null;
-        boardWidget.setPosition(state.chess.fen(), { lastMove: lastM ? { from: lastM.from, to: lastM.to } : null });
+        boardWidget.setPosition(state.chess.fen(), { lastMove: lastM ? { from: lastM.from, to: lastM.to } : null, preserveAnnotations: true });
 
-        // Move list with Elo deltas
         const ml = container.querySelector('#playMoveList');
         let mHtml = '';
         for (let i = 0; i < state.moveLog.length; i += 2) {
@@ -5284,7 +5588,6 @@
         ml.innerHTML = mHtml || '<div class="muted tiny" style="padding:6px;">Make a move to start the game.</div>';
         ml.scrollTop = ml.scrollHeight;
 
-        // Game Over Summary Card (including Shuffle reveal!)
         const goCard = container.querySelector('#gameOverCard');
         if (state.gameOverResult) {
           let shuffleRevealHtml = '';
@@ -5338,7 +5641,6 @@
         navigateTo('review', { pgn: buildCurrentPgn() });
       };
 
-      // Wire controls
       container.querySelector('#challengeBotOfDayBtn').onclick = () => {
         state.kind = 'bot';
         state.selectedBotId = botOfDay.id;
@@ -5351,11 +5653,15 @@
       container.querySelector('#playFlipBtn').onclick = () => boardWidget.setOrientation(boardWidget.orientation === 'w' ? 'b' : 'w');
       container.querySelector('#playNewGameBtn').onclick = startNewGame;
       container.querySelector('#playResignBtn').onclick = () => {
-        if (!state.gameOverResult) finishGame('loss', 'You resigned. Stockfish wins.');
+        if (!state.gameOverResult) {
+          boardWidget.clearPremoves(true);
+          finishGame('loss', 'You resigned. Stockfish wins.');
+        }
       };
       container.querySelector('#playUndoBtn').onclick = () => {
         if (state.thinking || state.playerLock) return;
         state.gameSeq++;
+        boardWidget.clearPremoves(false);
         const snap = state.historyStack.pop();
         if (!snap) { showToast('Nothing to undo.', 'warn'); return; }
         const restored = new Chess();
@@ -5366,6 +5672,7 @@
         state.moveLog = snap.moveLog;
         state.botState = snap.botState;
         state.gameOverResult = null;
+        boardWidget.setPremoveConfig({ enabled: state.premovesEnabled, color: state.playerColor, gameOver: false });
         syncUi();
         preparePlayerTurnAnalysis();
       };
@@ -5399,6 +5706,12 @@
         if (!state.showBestArrows) boardWidget.setArrows([]);
         else preparePlayerTurnAnalysis();
       };
+      const pmSw = container.querySelector('#togglePremoveSwitch');
+      pmSw.onclick = () => {
+        state.premovesEnabled = !state.premovesEnabled;
+        pmSw.classList.toggle('on', state.premovesEnabled);
+        boardWidget.setPremoveConfig({ enabled: state.premovesEnabled, color: state.playerColor, gameOver: !!state.gameOverResult });
+      };
 
       container.querySelectorAll('#playModeTabs .tab-btn').forEach(btn => {
         btn.onclick = () => {
@@ -5421,9 +5734,9 @@
       let chess = new Chess();
       if (!chess.load(startFen)) chess = new Chess();
       let editorMode = false;
-      let selectedTool = 'wQ'; // or 'erase'
+      let selectedTool = 'wQ';
       let analysisDepth = 12;
-      let sparringBand = null; // null or Elo (e.g. 1500)
+      let sparringBand = null;
       let sparPlayerColor = 'w';
       let searchToken = 0;
 
@@ -5515,19 +5828,23 @@
         </div>
       `;
 
+      const handleSparUserMove = async (from, to, promo) => {
+        const m = chess.move({ from, to, promotion: promo });
+        if (!m) return false;
+        SoundFX.playForMove(m, chess.in_check());
+        refreshPosition(true);
+        if (sparringBand && chess.turn() !== sparPlayerColor && !chess.game_over()) {
+          triggerSparAiMove();
+        }
+        return true;
+      };
+
       const boardWidget = new ChessBoardWidget(container.querySelector('#sbBoardMount'), {
         interactive: true,
         showEvalBar: true,
-        onMoveAttempt: async (from, to, promo) => {
-          const m = chess.move({ from, to, promotion: promo });
-          if (!m) return false;
-          SoundFX.playForMove(m, chess.in_check());
-          refreshPosition(true);
-          if (sparringBand && chess.turn() !== sparPlayerColor && !chess.game_over()) {
-            triggerSparAiMove();
-          }
-          return true;
-        },
+        premoveEnabled: false,
+        premoveColor: sparPlayerColor,
+        onMoveAttempt: handleSparUserMove,
         onEditorAction: (sq) => {
           if (selectedTool === 'move') return;
           if (selectedTool === 'erase') {
@@ -5639,6 +5956,20 @@
           if (m) {
             SoundFX.playForMove(m, chess.in_check());
             refreshPosition(true);
+            const nextPm = boardWidget.popPremove();
+            if (nextPm && !chess.game_over() && chess.turn() === sparPlayerColor) {
+              const legal = chess.moves({ verbose: true });
+              const ok = legal.some(x => x.from === nextPm.from && x.to === nextPm.to && (!nextPm.promotion || x.promotion === nextPm.promotion));
+              if (ok) {
+                setTimeout(() => {
+                  if (sparringBand && !chess.game_over() && chess.turn() === sparPlayerColor) {
+                    handleSparUserMove(nextPm.from, nextPm.to, nextPm.promotion);
+                  }
+                }, 45);
+              } else {
+                boardWidget.clearPremoves();
+              }
+            }
           }
         }
       };
@@ -5646,7 +5977,8 @@
       const refreshPosition = (analyze = true) => {
         const hist = chess.history({ verbose: true });
         const last = hist.length ? hist[hist.length - 1] : null;
-        boardWidget.setPosition(chess.fen(), { lastMove: last ? { from: last.from, to: last.to } : null });
+        boardWidget.setPosition(chess.fen(), { lastMove: last ? { from: last.from, to: last.to } : null, preserveAnnotations: true });
+        boardWidget.setPremoveConfig({ enabled: !!sparringBand && !editorMode, color: sparPlayerColor, gameOver: chess.game_over() });
         syncFenControls();
         if (analyze) runAnalysis();
       };
@@ -5654,13 +5986,15 @@
       container.querySelector('#sbToggleModeBtn').onclick = () => {
         editorMode = !editorMode;
         boardWidget.editorMode = editorMode && selectedTool !== 'move';
+        boardWidget.setPremoveConfig({ enabled: !!sparringBand && !editorMode, color: sparPlayerColor, gameOver: chess.game_over() });
         container.querySelector('#sbEditorCard').style.display = editorMode ? 'block' : 'none';
         container.querySelector('#sbToggleModeBtn').textContent = editorMode ? '✓ Done Editing' : '✏️ Enter Board Editor';
       };
       container.querySelector('#sbFlipBtn').onclick = () => boardWidget.setOrientation(boardWidget.orientation === 'w' ? 'b' : 'w');
-      container.querySelector('#sbUndoBtn').onclick = () => { chess.undo(); refreshPosition(true); };
-      container.querySelector('#sbResetBtn').onclick = () => { chess = new Chess(); refreshPosition(true); };
+      container.querySelector('#sbUndoBtn').onclick = () => { boardWidget.clearPremoves(false); chess.undo(); refreshPosition(true); };
+      container.querySelector('#sbResetBtn').onclick = () => { boardWidget.clearPremoves(false); chess = new Chess(); refreshPosition(true); };
       container.querySelector('#sbClearBoardBtn').onclick = () => {
+        boardWidget.clearPremoves(false);
         chess.clear();
         chess.put({ type: 'k', color: 'w' }, 'e1');
         chess.put({ type: 'k', color: 'b' }, 'e8');
@@ -5670,7 +6004,7 @@
       container.querySelector('#sbLoadFenBtn').onclick = () => {
         const val = container.querySelector('#sbFenInput').value.trim();
         const nc = new Chess();
-        if (nc.load(val)) { chess = nc; refreshPosition(true); showToast('FEN loaded!'); }
+        if (nc.load(val)) { boardWidget.clearPremoves(false); chess = nc; refreshPosition(true); showToast('FEN loaded!'); }
         else showToast('Invalid FEN string.', 'error');
       };
       container.querySelector('#sbCopyFenBtn').onclick = () => {
@@ -5705,6 +6039,7 @@
           sparringBand = val === 'off' ? null : parseInt(val, 10);
           container.querySelector('#sbSparStatus').textContent = sparringBand ? `Sparring Maia ${sparringBand}` : 'Free Analysis';
           container.querySelectorAll('[data-spar]').forEach(b => b.classList.toggle('btn-primary', b === btn));
+          boardWidget.setPremoveConfig({ enabled: !!sparringBand && !editorMode, color: sparPlayerColor, gameOver: chess.game_over() });
           if (sparringBand && chess.turn() !== sparPlayerColor) triggerSparAiMove();
         };
       });
@@ -5713,12 +6048,14 @@
         container.querySelector('#sbSparW').classList.add('btn-primary');
         container.querySelector('#sbSparB').classList.remove('btn-primary');
         boardWidget.setOrientation('w');
+        boardWidget.setPremoveConfig({ enabled: !!sparringBand && !editorMode, color: sparPlayerColor, gameOver: chess.game_over() });
       };
       container.querySelector('#sbSparB').onclick = () => {
         sparPlayerColor = 'b';
         container.querySelector('#sbSparB').classList.add('btn-primary');
         container.querySelector('#sbSparW').classList.remove('btn-primary');
         boardWidget.setOrientation('b');
+        boardWidget.setPremoveConfig({ enabled: !!sparringBand && !editorMode, color: sparPlayerColor, gameOver: chess.game_over() });
         if (sparringBand && chess.turn() === 'w') triggerSparAiMove();
       };
       container.querySelector('#sbAiMoveNowBtn').onclick = () => {
@@ -5740,7 +6077,6 @@
       const parsedGuess = parsePgnSafely(guessGame.pgn);
       const dailyState = Storage.getDailyState(utcDate);
 
-      // Drawfish daily positions
       const dailyFens = [
         { title: 'Symmetrical Spanish Battle', fen: 'r1bq1rk1/2p1bppp/p1np1n2/1p2p3/4P3/1BP2N2/PP1P1PPP/RNBQR1K1 w - - 0 10' },
         { title: 'Carlsbad Tension', fen: 'r2q1rk1/pp2bppp/2n1pn2/2pp4/3P4/2NBPN2/PP3PPP/R1BQ1RK1 w - - 0 9' },
@@ -5748,7 +6084,6 @@
       ];
       const dfSetup = dailyFens[Math.floor(rng() * dailyFens.length)];
 
-      // Build 6 options around guessGame.trueElo
       const baseOpt = Math.max(450, Math.round((guessGame.trueElo - 300) / 150) * 150);
       const eloOptions = [0, 1, 2, 3, 4, 5].map(i => baseOpt + i * 200);
       if (!eloOptions.includes(guessGame.trueElo)) {
@@ -5841,7 +6176,6 @@
           showToast('Daily result grid copied!');
         };
 
-        // Mount Guess Board
         const dgBoard = new ChessBoardWidget(container.querySelector('#dailyGuessBoardMount'), { interactive: false, showEvalBar: false });
         const syncDg = () => {
           const fr = gFrames[gPly];
@@ -5880,60 +6214,82 @@
           };
         });
 
-        // Mount Daily Drawfish Board
+        const handleDfUserMove = async (from, to, promo) => {
+          if (dfBusy || dfChess.turn() !== 'w' || dfChess.game_over()) return false;
+          const m = dfChess.move({ from, to, promotion: promo });
+          if (!m) return false;
+          dfMovesCount++;
+          SoundFX.playForMove(m, dfChess.in_check());
+          dfBoard.setPosition(dfChess.fen(), { lastMove: { from: m.from, to: m.to }, preserveAnnotations: true });
+          if (dfChess.in_checkmate()) {
+            dfBoard.setPremoveConfig({ enabled: true, color: 'w', gameOver: true });
+            dailyState.drawfish = { won: true, moves: dfMovesCount };
+            Storage.saveDailyState(utcDate, dailyState);
+            SoundFX.gameEnd(true);
+            showToast(`Daily Drawfish defeated in ${dfMovesCount} moves!`);
+            render();
+            return true;
+          }
+          if (dfChess.in_draw()) {
+            dfBoard.setPremoveConfig({ enabled: true, color: 'w', gameOver: true });
+            showToast('Drawfish held you to a draw! Try restarting.', 'warn');
+            return true;
+          }
+          dfBusy = true;
+          container.querySelector('#dfStatusLbl').textContent = `Moves played: ${dfMovesCount} · Drawfish thinking…`;
+          const legal = dfChess.moves({ verbose: true });
+          try {
+            const res = await EngineManager.analyze(dfChess.fen(), { depth: 7, movetime: 1200, multiPV: legal.length });
+            let chosenUci = legal[0] ? moveToUci(legal[0]) : null;
+            let bestEval = null;
+            if (res.lines && res.lines.length > 0) {
+              let bestLine = res.lines[0];
+              let minAbs = Math.abs(evalToNumericCp(bestLine));
+              for (const l of res.lines) {
+                const a = Math.abs(evalToNumericCp(l));
+                if (a < minAbs - 1) { minAbs = a; bestLine = l; }
+              }
+              chosenUci = bestLine.uci;
+              bestEval = { cpWhite: bestLine.cpWhite, mateWhite: bestLine.mateWhite };
+            }
+            let am = chosenUci ? dfChess.move(uciToMoveObj(chosenUci)) : null;
+            if (!am && legal.length > 0) am = dfChess.move(legal[0]);
+            if (am) {
+              SoundFX.playForMove(am, dfChess.in_check());
+              dfBoard.setPosition(dfChess.fen(), { lastMove: { from: am.from, to: am.to }, preserveAnnotations: true });
+              if (bestEval) dfBoard.updateEvalBar(bestEval);
+            }
+          } finally {
+            dfBusy = false;
+          }
+          container.querySelector('#dfStatusLbl').textContent = `Moves played: ${dfMovesCount}`;
+          if (dfChess.game_over()) {
+            dfBoard.setPremoveConfig({ enabled: true, color: 'w', gameOver: true });
+            showToast(dfChess.in_checkmate() ? 'Checkmate!' : 'Draw!');
+          } else {
+            const nextPm = dfBoard.popPremove();
+            if (nextPm && dfChess.turn() === 'w') {
+              const ok = dfChess.moves({ verbose: true }).some(x => x.from === nextPm.from && x.to === nextPm.to && (!nextPm.promotion || x.promotion === nextPm.promotion));
+              if (ok) {
+                setTimeout(() => {
+                  if (!dfBusy && !dfChess.game_over() && dfChess.turn() === 'w') {
+                    handleDfUserMove(nextPm.from, nextPm.to, nextPm.promotion);
+                  }
+                }, 45);
+              } else {
+                dfBoard.clearPremoves();
+              }
+            }
+          }
+          return true;
+        };
+
         const dfBoard = new ChessBoardWidget(container.querySelector('#dailyDfBoardMount'), {
           interactive: true,
           showEvalBar: true,
-          onMoveAttempt: async (from, to, promo) => {
-            if (dfBusy || dfChess.turn() !== 'w' || dfChess.game_over()) return false;
-            const m = dfChess.move({ from, to, promotion: promo });
-            if (!m) return false;
-            dfMovesCount++;
-            SoundFX.playForMove(m, dfChess.in_check());
-            dfBoard.setPosition(dfChess.fen(), { lastMove: { from: m.from, to: m.to } });
-            if (dfChess.in_checkmate()) {
-              dailyState.drawfish = { won: true, moves: dfMovesCount };
-              Storage.saveDailyState(utcDate, dailyState);
-              SoundFX.gameEnd(true);
-              showToast(`Daily Drawfish defeated in ${dfMovesCount} moves!`);
-              render();
-              return true;
-            }
-            if (dfChess.in_draw()) {
-              showToast('Drawfish held you to a draw! Try restarting.', 'warn');
-              return true;
-            }
-            dfBusy = true;
-            container.querySelector('#dfStatusLbl').textContent = `Moves played: ${dfMovesCount} · Drawfish thinking…`;
-            const legal = dfChess.moves({ verbose: true });
-            try {
-              const res = await EngineManager.analyze(dfChess.fen(), { depth: 7, movetime: 1200, multiPV: legal.length });
-              let chosenUci = legal[0] ? moveToUci(legal[0]) : null;
-              let bestEval = null;
-              if (res.lines && res.lines.length > 0) {
-                let bestLine = res.lines[0];
-                let minAbs = Math.abs(evalToNumericCp(bestLine));
-                for (const l of res.lines) {
-                  const a = Math.abs(evalToNumericCp(l));
-                  if (a < minAbs - 1) { minAbs = a; bestLine = l; }
-                }
-                chosenUci = bestLine.uci;
-                bestEval = { cpWhite: bestLine.cpWhite, mateWhite: bestLine.mateWhite };
-              }
-              let am = chosenUci ? dfChess.move(uciToMoveObj(chosenUci)) : null;
-              if (!am && legal.length > 0) am = dfChess.move(legal[0]);
-              if (am) {
-                SoundFX.playForMove(am, dfChess.in_check());
-                dfBoard.setPosition(dfChess.fen(), { lastMove: { from: am.from, to: am.to } });
-                if (bestEval) dfBoard.updateEvalBar(bestEval);
-              }
-            } finally {
-              dfBusy = false;
-            }
-            container.querySelector('#dfStatusLbl').textContent = `Moves played: ${dfMovesCount}`;
-            if (dfChess.game_over()) showToast(dfChess.in_checkmate() ? 'Checkmate!' : 'Draw!');
-            return true;
-          }
+          premoveEnabled: true,
+          premoveColor: 'w',
+          onMoveAttempt: handleDfUserMove
         });
         dfBoard.setPosition(dfChess.fen());
         container.querySelector('#dfResetBtn').onclick = () => {
@@ -5951,10 +6307,9 @@
     // 15. FOR YOU (MISTAKE DRILLS, BLOWN WINS, BLUNDER SHIELD, MAIA SPAR)
     // =========================================================================
     function mountForYouView(container) {
-      let tab = 'drills'; // 'drills' | 'blown' | 'shield' | 'maia'
+      let tab = 'drills';
       let drills = getUserDrills();
 
-      // Merge mistakes from user's reviewed games if not yet present
       const revGames = Storage.getReviewedGames();
       for (const g of revGames.slice(0, 6)) {
         for (const f of g.frames) {
@@ -6129,31 +6484,52 @@
               </div>
             </div>
           `;
+          const handleMaiaUserMove = async (from, to, promo) => {
+            if (sparChess.turn() !== 'w' || sparChess.game_over()) return false;
+            const m = sparChess.move({ from, to, promotion: promo });
+            if (!m) return false;
+            SoundFX.playForMove(m, sparChess.in_check());
+            mb.setPosition(sparChess.fen(), { lastMove: { from: m.from, to: m.to }, preserveAnnotations: true });
+            syncMaiaMoves();
+            if (!sparChess.game_over()) {
+              try {
+                const res = await EngineManager.searchAtElo(sparChess.fen(), null, sparElo);
+                const legal = sparChess.moves({ verbose: true });
+                let am = (res && res.uci) ? sparChess.move(uciToMoveObj(res.uci)) : null;
+                if (!am && legal.length > 0) am = sparChess.move(legal[0]);
+                if (am) {
+                  SoundFX.playForMove(am, sparChess.in_check());
+                  mb.setPosition(sparChess.fen(), { lastMove: { from: am.from, to: am.to }, preserveAnnotations: true });
+                  syncMaiaMoves();
+                }
+              } catch {}
+            }
+            if (sparChess.game_over()) {
+              mb.setPremoveConfig({ enabled: true, color: 'w', gameOver: true });
+            } else if (sparChess.turn() === 'w') {
+              const nextPm = mb.popPremove();
+              if (nextPm) {
+                const ok = sparChess.moves({ verbose: true }).some(x => x.from === nextPm.from && x.to === nextPm.to && (!nextPm.promotion || x.promotion === nextPm.promotion));
+                if (ok) {
+                  setTimeout(() => {
+                    if (!sparChess.game_over() && sparChess.turn() === 'w') {
+                      handleMaiaUserMove(nextPm.from, nextPm.to, nextPm.promotion);
+                    }
+                  }, 45);
+                } else {
+                  mb.clearPremoves();
+                }
+              }
+            }
+            return true;
+          };
+
           const mb = new ChessBoardWidget(body.querySelector('#maiaBoard'), {
             interactive: true,
             showEvalBar: true,
-            onMoveAttempt: async (from, to, promo) => {
-              if (sparChess.turn() !== 'w' || sparChess.game_over()) return false;
-              const m = sparChess.move({ from, to, promotion: promo });
-              if (!m) return false;
-              SoundFX.playForMove(m, sparChess.in_check());
-              mb.setPosition(sparChess.fen(), { lastMove: { from: m.from, to: m.to } });
-              syncMaiaMoves();
-              if (!sparChess.game_over()) {
-                try {
-                  const res = await EngineManager.searchAtElo(sparChess.fen(), null, sparElo);
-                  const legal = sparChess.moves({ verbose: true });
-                  let am = (res && res.uci) ? sparChess.move(uciToMoveObj(res.uci)) : null;
-                  if (!am && legal.length > 0) am = sparChess.move(legal[0]);
-                  if (am) {
-                    SoundFX.playForMove(am, sparChess.in_check());
-                    mb.setPosition(sparChess.fen(), { lastMove: { from: am.from, to: am.to } });
-                    syncMaiaMoves();
-                  }
-                } catch {}
-              }
-              return true;
-            }
+            premoveEnabled: true,
+            premoveColor: 'w',
+            onMoveAttempt: handleMaiaUserMove
           });
           const syncMaiaMoves = () => {
             const hist = sparChess.history();
@@ -6185,7 +6561,6 @@
       let chess = new Chess();
 
       const getNextMasterMoves = (sansSoFar) => {
-        const prefix = sansSoFar.join(' ');
         const map = new Map();
         for (const op of ECO_OPENINGS) {
           const parts = op.moves.split(' ');
@@ -6325,7 +6700,6 @@
       let sourcePlatform = 'chesscom_rapid';
       let inputRating = 1400;
 
-      // Calibration curve mapping everything through estimated FIDE equivalent
       const toFide = (plat, r) => {
         if (plat === 'fide') return r;
         if (plat === 'uscf') return r <= 2000 ? r * 0.94 + 35 : r - 75;
@@ -6419,7 +6793,7 @@
     // =========================================================================
     function mountTrapsView(container) {
       let selectedId = OPENING_TRAPS[0].id;
-      let mode = 'trap'; // 'trap' | 'refute'
+      let mode = 'trap';
       let stepIdx = 0;
       let chess = new Chess();
 
@@ -6429,7 +6803,7 @@
         if (mode === 'trap') {
           stepIdx = 0;
           if (trap.side === 'b') {
-            const m = chess.move(trap.trapLine[0]);
+            chess.move(trap.trapLine[0]);
             stepIdx = 1;
           }
         } else {
@@ -6509,7 +6883,6 @@
               chess.move({ from, to, promotion: promo });
               SoundFX.playForMove(played, chess.in_check());
               stepIdx++;
-              // Opponent auto-reply if next move belongs to opponent
               if (stepIdx < targetLine.length && chess.turn() !== userSide) {
                 setTimeout(() => {
                   const oppSan = targetLine[stepIdx];
@@ -6569,7 +6942,6 @@
         ocean: { name: 'Ocean Blue', light: '#dee3e6', dark: '#8ca2ad' }
       };
 
-      // Preload SVG piece images for fast clean Canvas drawing
       const pieceImgCache = {};
       const preloadPieces = () => Promise.all(Object.entries(PIECE_SVGS).map(([k, svg]) => new Promise((res) => {
         const img = new Image();
@@ -6629,7 +7001,6 @@
         ctx.fillStyle = '#13161d';
         ctx.fillRect(0, 0, W, H);
 
-        // Header bar
         ctx.fillStyle = '#eef1f6';
         ctx.font = 'bold 20px sans-serif';
         ctx.fillText(headers.Black || 'Black', 24, 34);
@@ -6663,7 +7034,6 @@
           }
         }
 
-        // Bottom bar
         ctx.fillStyle = '#eef1f6';
         ctx.font = 'bold 20px sans-serif';
         ctx.fillText(headers.White || 'White', 24, oy + boardSize + 40);
@@ -6780,7 +7150,6 @@
         parsed.moves.forEach((m, idx) => { frames.push({ fen: parsed.fens[idx + 1], move: m }); });
         ply = clamp(ply, 0, frames.length - 1);
 
-        // 6 rating options spanning pools
         const base = Math.max(450, Math.round((g.trueElo - 350) / 200) * 200);
         const opts = [0, 1, 2, 3, 4, 5].map(k => base + k * 220);
         if (!opts.includes(g.trueElo)) {
@@ -6935,7 +7304,6 @@
           if (prevLost && uCounts.blunder >= 2) tiltGames++;
           prevLost = !g.userWin && g.result !== '1/2-1/2';
 
-          // Opening trouble (plies <= 16)
           let hadOpeningBlunder = false;
           let hadWin80 = false, droppedLead = false;
           for (const f of rev.frames) {
